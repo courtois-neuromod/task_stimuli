@@ -151,8 +151,12 @@ def main_loop(
 
     bids_sub_ses = ("sub-%s" % subject, "ses-%s" % session)
     log_path = os.path.abspath(os.path.join(output_ds, "sourcedata", *bids_sub_ses))
-    if not os.path.exists(log_path):
-        os.makedirs(log_path, exist_ok=True)
+    if os.path.isdir(log_path) and os.listdir(log_path):
+        raise SystemExit(
+            f"ERROR: subject '{subject}', session '{session}' already has data in {log_path}.\n"
+            "Use another subject/session ID, or move that folder if this is a deliberate re-run."
+        )
+    os.makedirs(log_path, exist_ok=True)
     log_name_prefix = "sub-%s_ses-%s_%s" % (
         subject,
         session,
