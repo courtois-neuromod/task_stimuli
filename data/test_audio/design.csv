@@ -1,3 +1,3 @@
-condition,audio_1
-A,data/test_audio/botte_caoutchouc_10sec_test.wav
-B,data/test_audio/botte_caoutchouc_10sec_test.wav
+condition,suggestion,attention
+A,data/test_audio/botte_caoutchouc.wav,data/test_audio/stimulation_botte.wav
+B,data/test_audio/chaussette.wav,data/test_audio/stimulation_chaussettes.wav
