@@ -8,46 +8,48 @@ at the end is built when main.py loads this file, so a wrong path or a typo in
 the design / steps fails immediately, before any window opens.
 """
 from ..shared import fmri
-from ..shared.isi import jittered_isi
-from ..shared.stimulator import DryRunStimulator
+from ..shared.isi import jittered_isi, triangular_isi, fixed_isi
+from ..shared.stimulator import DryRunStimulator, ArduinoDigitimer
 from ..tasks.painaudio import PainAudio
 
 
 # ============================== EDIT HERE ==============================
 
 # 1. Hardware
-STIMULATOR = DryRunStimulator()
+STIMULATOR = ArduinoDigitimer()
 
 # 2. Run synchronization
-START_SYNC = "none"
+START_SYNC = "none" #"arduino"  # "ttl" or "arduino" or None
 
 # 3. Stimulation timing
 TR = fmri.MR_settings["TR"]
-STIM_ISI_FN = jittered_isi(8, 12, seed=1)
+STIM_ISI_FN = triangular_isi(4.0, 6.0, 8.0, seed=1)
 STIM_COPY_CHANNELS = (1,)
 
 # 4. Trial structure
-
 PAIN_RATING = "À quel point la douleur était-elle intense?"
 
+REINDUCTION = "data/test_audio/re-induction.wav"
+
 STEPS = [
-    ("audio", "hypnosis_audio"),
-    ("gap", 2.0),
+    #("audio", REINDUCTION), #36 sec
+    ("gap", 2.0), 
+    ("audio", "suggestion"), # 103 sec / 81 sec
+    ("gap", 3.0),
+    ("audio", "attention"), # 8 sec / 7 sec 
     ("stim", 10), # + ISIs from the STIM_ISI_FN function
-    ("audio", "attention_audio"),
-    ("gap", 2.0),
-    ("rating", PAIN_RATING),
+    ("gap", 10.0),
 ]
 
 # 5. Trial sequence
-DESIGN = "data/test_audio/design.csv"
+DESIGN = "data/test_audio/design_short.csv"
 
 # =======================================================================
 
 TASKS = [
     PainAudio(
         design=DESIGN,
-        steps=STEPS,
+        steps=STEPS, # ajouter parametre de run 
         stimulator=STIMULATOR,
         stim_isi_fn=STIM_ISI_FN,
         stim_copy_channels=STIM_COPY_CHANNELS,

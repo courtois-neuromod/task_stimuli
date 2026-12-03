@@ -97,3 +97,145 @@ def truncated_exponential_isi(mean=10.0, low=6.0, high=20.0, seed=None):
         isi_fn,
         f"truncated_exponential_isi(mean={mean}, low={low}, high={high}, seed={seed})",
     )
+
+
+def triangular_isi(low=4.0, mode=6.0, high=8.0, seed=None):
+    """Triangularly distributed ISIs bounded by low and high.
+
+    Parameters
+    ----------
+    low : float
+        Minimum ISI in seconds.
+    mode : float
+        Most likely ISI in seconds.
+    high : float
+        Maximum ISI in seconds.
+    seed : int or None
+        Seed for reproducible random sampling.
+
+    Returns
+    -------
+    isi_fn : callable
+        Function returning the next ISI in seconds.
+
+    Notes
+    -----
+    For low=4, mode=6, high=8, the theoretical mean is 6 seconds.
+    """
+    if not low <= mode <= high:
+        raise ValueError("Expected low <= mode <= high.")
+    if low >= high:
+        raise ValueError("Expected low < high.")
+
+    rng = random.Random(seed)
+
+    def isi_fn(stim_idx):
+        return rng.triangular(low, high, mode)
+
+    return _tag(
+        isi_fn,
+        f"triangular_isi(low={low}, mode={mode}, high={high}, seed={seed})",
+    )
+
+
+#################
+# RUN AS MAIN
+
+
+def main():
+    """Generate and save a plot illustrating the triangular ISI distribution."""
+    import argparse
+    from pathlib import Path
+
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    parser = argparse.ArgumentParser(
+        description="Visualize the distribution of stimulation ISIs."
+    )
+    parser.add_argument("--low", type=float, default=4.0)
+    parser.add_argument("--mode", type=float, default=6.0)
+    parser.add_argument("--high", type=float, default=8.0)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--samples", type=int, default=10000)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("isi_distribution.png"),
+        help="Path for the output PNG.",
+    )
+    parser.add_argument(
+        "--show",
+        action="store_true",
+        help="Display the plot interactively.",
+    )
+    args = parser.parse_args()
+
+    if args.samples < 1:
+        parser.error("--samples must be at least 1.")
+
+    isi_fn = triangular_isi(
+        low=args.low,
+        mode=args.mode,
+        high=args.high,
+        seed=args.seed,
+    )
+
+    # Draw a reproducible sample from the same function used by the task.
+    values = np.array(
+        [isi_fn(i) for i in range(args.samples)]
+    )
+
+    theoretical_mean = (args.low + args.mode + args.high) / 3
+    sample_mean = values.mean()
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    ax.hist(
+        values,
+        bins=40,
+        range=(args.low, args.high),
+        density=True,
+        alpha=0.7,
+        edgecolor="black",
+    )
+
+    ax.axvline(
+        theoretical_mean,
+        linestyle="--",
+        label=f"Theoretical mean = {theoretical_mean:.2f} s",
+    )
+    ax.axvline(
+        sample_mean,
+        linestyle=":",
+        label=f"Sample mean = {sample_mean:.2f} s",
+    )
+
+    ax.set(
+        title="Distribution of stimulation inter-stimulus intervals",
+        xlabel="ISI (seconds)",
+        ylabel="Probability density",
+        xlim=(args.low, args.high),
+    )
+    ax.legend()
+    fig.tight_layout()
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(args.output, dpi=150)
+
+    print(f"ISI function: {isi_fn.description}")
+    print(f"Number of samples: {args.samples}")
+    print(f"Theoretical mean: {theoretical_mean:.3f} s")
+    print(f"Sample mean:      {sample_mean:.3f} s")
+    print(f"Minimum sampled:  {values.min():.3f} s")
+    print(f"Maximum sampled:  {values.max():.3f} s")
+    print(f"Plot saved to:    {args.output.resolve()}")
+
+    if args.show:
+        plt.show()
+
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    main()

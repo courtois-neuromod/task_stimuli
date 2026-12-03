@@ -76,12 +76,11 @@ def _git_info():
 
 class PainAudio(Task):
     DEFAULT_INSTRUCTION = """
-Please listen to the audio carefully.
-You may then feel a series of stimulations.
-After each series, rate how painful it was:
-use left/right to move the cursor and press A to confirm.
+Écoutez attentivement l'enregistrement d'hypnose qui va vous être présenté. 
+Des stimulations douloureuses arriveront suite à l'enregistrement.
+Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
 """
-    INSTRUCTION_DURATION = 6
+    INSTRUCTION_DURATION = 8
 
     # Extra columns of the BIDS events.tsv (onset, duration and trial_type are
     # always there; trial_type = kind of event: scan_ttl, audio, stimulation, rating).
@@ -348,10 +347,21 @@ use left/right to move the cursor and press A to confirm.
             t_stim = self.task_timer.getTime()
             self.stimulator.trigger(copy_channels=self.stim_copy_channels)
             self._stim_counter += 1
+            print(
+                f"    [SHOCK {stim_idx + 1}/{n_stims}] "
+                f"t={t_stim:8.3f} s | "
+                f"ISI to next shock={isi} s | "
+                f"channels={channels}"
+            )
+            
             self._log(
                 "stimulation", t_stim, self.stimulator.pulse_dur,
                 stim_count=self._stim_counter, channel=channels, isi_after=isi,
             )
+
+            # Console output for monitoring stimulation delivery.
+            trial_label = self._trial_n + 1 if self._trial_n is not None else "n/a"
+
             if not is_last:
                 # ISI is onset-to-onset, so wait until t_stim + isi.
                 yield from self._fixation(exp_win, t_stim + isi)
@@ -441,8 +451,77 @@ use left/right to move the cursor and press A to confirm.
             self._trial_n = trial_n
             self._condition = trial["condition"] if "condition" in trial else "n/a"
             self.progress_bar.set_description(f"Trial {trial_n} ({self._condition}):")
-            for kind, arg in self._steps_for(trial):
+
+            # print insertion ============= 
+            steps = self._steps_for(trial)
+            n_steps = len(steps)
+
+            print()
+            print("=" * 65)
+            print(
+                f"TRIAL {trial_n + 1} | "
+                f"condition={self._condition}"
+            )
+            print("=" * 65)
+
+            for step_idx, (kind, arg) in enumerate(steps, start=1):
+                # Resolve values that may come from the design file.
+                value = self._resolve(trial, arg)
+
+                # Record the step's start time on the task clock.
+                t_start = self.task_timer.getTime()
+
+                # Print step-specific information.
+                print(
+                    f"\n[STEP {step_idx}/{n_steps}] START | "
+                    f"{kind} | t={t_start:8.3f} s"
+                )
+
+                if kind == "audio":
+                    path = value
+                    expected_duration = self.sounds[path].duration
+
+                    print(f"            file: {path}")
+                    print(f"            expected duration: {expected_duration:.3f} s")
+
+                elif kind == "gap":
+                    target_duration = float(arg)
+                    print(f"            target duration: {target_duration:.3f} s")
+
+                elif kind == "stim":
+                    n_stims = int(value)
+                    channels = "+".join(
+                        f"ch{c}"
+                        for c in (
+                            self.stimulator.STIM_CHANNEL,
+                            *self.stim_copy_channels,
+                        )
+                    )
+
+                    isi_description = getattr(
+                        self.stim_isi_fn,
+                        "description",
+                        repr(self.stim_isi_fn),
+                    )
+
+                    print(f"            number of shocks: {n_stims}")
+                    print(f"            channels: {channels}")
+                    print(f"            ISI function: {isi_description}")
+
+                # Run the step using the existing implementation.
                 yield from getattr(self, f"_step_{kind}")(exp_win, trial, arg)
+
+                # Record its end time and elapsed duration.
+                t_end = self.task_timer.getTime()
+                elapsed = t_end - t_start
+
+                print(
+                    f"[STEP {step_idx}/{n_steps}] END   | "
+                    f"{kind} | t={t_end:8.3f} s | "
+                    f"elapsed={elapsed:.3f} s"
+                )
+                # END print insertion =============
+
             self.progress_bar.update(1)
         self._trial_n = self._condition = None
 
