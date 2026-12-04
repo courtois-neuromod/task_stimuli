@@ -131,11 +131,11 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         tr=None,  # seconds; default = fmri.MR_settings["TR"]
         rating_timeout=15.0,
         rating_speed=20.0,  # rating units (0-100) per second while a button is held
-        rating_confirm_delay=5,  # seconds without any press = the answer is confirmed
+        rating_confirm_delay=15,  # seconds without any press = the answer is confirmed
         rating_start=0,  # starting position of the cursor (0-100)
         rating_show_value=True,  # show the number under the scale
         rating_tap_step=1.0,  # units moved by ONE press of a button
-        rating_hold_delay=1.5,  # seconds a button must stay pressed before it moves continuously
+        rating_hold_delay=0.6,  # seconds a button must stay pressed before it moves continuously
         rating_text_sizes=None,  # e.g. {"question": 56, "anchors": 44, "value": 72}; see RATING_TEXT_SIZES
         rating_anchors=("No pain", "Worst pain imaginable"),
         *args,

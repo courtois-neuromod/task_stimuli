@@ -3,8 +3,8 @@
 Run it from the repo root, with the same flags you used for the audio test:
     python main.py --subject sub-test --session 01 --tasks painaudio --output ./derivatives/
 
-Everything you normally change is in the block below. The PainAudio(...) call
-at the end is built when main.py loads this file, so a wrong path or a typo in
+The PainAudio(...) call at the end is built when main.py loads this file, 
+so a wrong path or a typo in
 the design / steps fails immediately, before any window opens.
 """
 from ..shared import fmri
@@ -38,25 +38,40 @@ STIM_COPY_CHANNELS = (1,)
 # 5. Trial structure
 
 REINDUCTION = "data/test_audio/re-induction.wav"
+RATING_CUE = "data/test_audio/freesound_community-la-80237-volume.mp3"
 
 # 6 Trial structure
-PAIN_RATING = (
-    "Évaluer la douleur ressentie durant les dernières stimulations "
-    "(0 = aucune douleur; 1 = Plus petite douleur perceptible; 100 = pire douleur imaginable)"
-)
-RATING_ANCHORS = ("Aucune douleur", "Pire douleur imaginable")
+PAIN_RATING = {
+    "question": (
+        "Évaluer la douleur ressentie durant les dernières stimulations "
+        "\n(0 = aucune douleur; 1 = Plus petite douleur perceptible; 100 = pire douleur imaginable)"
+    ),
+    "anchors": ("Aucune douleur", "Pire douleur imaginable"),
+}
+#RATING_ANCHORS = ("Aucune douleur", "Pire douleur imaginable")
+EXPECTATION_RATING = {
+    "question": "À quel point la sensation ressentie était-elle différente de ce à quoi vous vous attendiez ?",
+    "anchors": ("Identique", "À l'opposé"),
+}
+# Text sizes of the rating screen (pixels): question, anchors (left/right labels), number.
+RATING_TEXT_SIZES = {"question": 64, "anchors": 64, "value": 64}
 
- 
+# =======================================================================
+# Trial Order
 STEPS = [
     #("audio", REINDUCTION), #36 sec
     ("gap", 2.0), 
     ("audio", "suggestion"), # 103 sec / 81 sec
     ("gap", 3.0),
     ("audio", "attention"), # 8 sec / 7 sec 
-    ("stim", 10), # + ISIs from the STIM_ISI_FN function
-    ("gap", 10.0),
+    ("stim", 2), # + ISIs from the STIM_ISI_FN function 
+    ("gap", 3.0),
+    ("audio", RATING_CUE),
+    ("gap", 4.0),
     ("rating", PAIN_RATING),
     ("gap", 2.0),
+    ("rating", EXPECTATION_RATING),
+
 ]
 
 # Trial sequence
@@ -72,7 +87,8 @@ def _build_real_tasks():
             stimulator=STIMULATOR,
             stim_isi_fn=STIM_ISI_FN,
             response_box=RESPONSE_BOX,
-            rating_anchors=RATING_ANCHORS,
+            #rating_anchors=RATING_ANCHORS, # unsued if we pass a dict to the "rating" step
+            rating_text_sizes=RATING_TEXT_SIZES,
             start_sync=START_SYNC,
             tr=TR,
             name="task-painaudio",
