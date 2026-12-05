@@ -64,4 +64,11 @@ def parse_args():
     parser.add_argument(
         "--record-movie", help="record a movie of each task", action="store_true"
     )
+    parser.add_argument("--dummy", action="store_true",
+                    help="run the audio-only dummy version of the task (no shocks)")
+    parser.add_argument(
+    "--add_dummy",
+    action="store_true",
+    help="Run the audio-only dummy task (task-dummyaudio) before the real task. Ctl+C to move to next",
+)
     return parser.parse_args()

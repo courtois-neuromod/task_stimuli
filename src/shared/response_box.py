@@ -17,6 +17,12 @@ that pyglet lists; the order is decided by the OS, not by the USB port). The oth
 ignored; a message names the one in use. If it is the wrong one, unplug the extra controller
 or set `joystick_index=1`.
 
+MODE: `mode="auto"` (default) = joystick if found, else keyboard + warning. `mode="keyboard"` =
+never look for a joystick and use `keys` (for a box/chip that TYPES letters; `buttons` is then
+ignored). `mode="joystick"` = joystick only, error if none. Test:
+    python src/shared/response_box.py            (auto)
+    python src/shared/response_box.py keyboard   (keyboard: prints every key typed)
+
 KEYBOARD KEYS of the practice gamepad (UNF pad), which acts as a keyboard:
 
     d-pad top = space   d-pad right = a   d-pad bottom = b   d-pad left = c
@@ -109,7 +115,8 @@ def _warn_no_joystick(keys):
 
 
 class ResponseBox:
-    def __init__(self, buttons=None, keys=None, joystick_index=0, require_joystick=False):
+    def __init__(self, buttons=None, keys=None, joystick_index=0, require_joystick=False,
+                 joystick_name=None, mode="auto"):
         self.buttons = dict(buttons or DEFAULT_BUTTONS)
         self.keys = dict(keys or DEFAULT_KEYS)
         for mapping in (self.buttons, self.keys):
@@ -122,14 +129,28 @@ class ResponseBox:
         self._keystate = None
         self._symbols = {}
         self._win = None
+        self.joystick_name = joystick_name
+        if mode not in ("auto", "joystick", "keyboard"):
+            raise ValueError(f"mode must be 'auto', 'joystick' or 'keyboard', got {mode!r}")
+        # "auto": joystick if pyglet lists one, else keyboard (with a big warning)
+        # "keyboard": never look for a joystick, use `keys` (a box/chip that types letters)
+        # "joystick": joystick only, error if none (same as require_joystick=True)
+        self.mode = mode
+        if mode == "joystick":
+            self.require_joystick = True
 
     def open(self, exp_win):
         if self.device is not None:  # already open
             return
         self._win = exp_win
-        joysticks = pyglet.input.get_joysticks()
+        joysticks = [] if self.mode == "keyboard" else pyglet.input.get_joysticks()
+        if self.joystick_name and self.mode != "keyboard":  # keep only the controllers whose name contains the text
+            joysticks = [j for j in joysticks
+                         if self.joystick_name.lower() in getattr(getattr(j, "device", None), "name", "").lower()]
+            print(f"[ResponseBox] joystick_name={self.joystick_name!r} -> {len(joysticks)} controller(s) found")
         if len(joysticks) > self.joystick_index:
             joystick = joysticks[self.joystick_index]
+
             joystick.open()
             if len(joysticks) > 1:
                 names = [getattr(getattr(j, "device", None), "name", "unknown") for j in joysticks]
@@ -155,13 +176,14 @@ class ResponseBox:
             if self.require_joystick:
                 raise RuntimeError("No joystick/controller found and require_joystick=True. "
                                    + " | ".join(_list_input_devices()))
-            _warn_no_joystick(self.keys)
+            if self.mode != "keyboard":
+                _warn_no_joystick(self.keys)
             self._symbols = {role: _key_symbol(k) for role, k in self.keys.items()}
             self._keystate = pkey.KeyStateHandler()
             exp_win.winHandle.push_handlers(self._keystate)
             self.device = "keyboard"
-            print(f"[ResponseBox] no joystick found, using the keyboard: "
-                  f"left = '{self.keys['left']}', right = '{self.keys['right']}'")
+            print(f"[ResponseBox] {'keyboard mode' if self.mode == 'keyboard' else 'no joystick found'}, "
+                  f"using the keyboard: left = '{self.keys['left']}', right = '{self.keys['right']}'")
 
     def poll(self):
         """Return {"left": bool, "right": bool}: the buttons held down at this moment."""
@@ -201,27 +223,46 @@ def _test_joystick(joysticks):
         pass
 
 
-def _test_keyboard(duration=None):
-    """No joystick: open a small window and check the keyboard keys (default i / o)."""
+def _test(mode="auto"):
+    """Self-test: opens a small window, THEN opens the ResponseBox (pyglet only lists the
+    joysticks once a window exists) and prints what the box sends."""
     from psychopy import event, visual
 
     win = visual.Window(size=(700, 250), fullscr=False, units="height")
-    box = ResponseBox()
+    box = ResponseBox(mode=mode)
     box.open(win)
-    text = visual.TextStim(win, text=f"Hold '{box.keys['left']}' (left) or '{box.keys['right']}' (right).\n"
+    text = visual.TextStim(win, text="Click this window, then press the box buttons.\n"
                                      "Escape or Ctrl+C to quit.", height=0.07)
-    print("Click the window, then press the keys. Printing every change.")
-    previous = {"left": False, "right": False}
-    t_end = None if duration is None else time.time() + duration
     try:
-        while not event.getKeys(["escape"]) and (t_end is None or time.time() < t_end):
-            held = box.poll()
-            for role in held:
-                if held[role] != previous[role]:
-                    print(f"  {role}: {'PRESSED' if held[role] else 'released'}")
-            previous = held
-            text.draw()
-            win.flip()
+        if box.device == "joystick":
+            js = box._joystick
+            print(f"JOYSTICK mode, {len(js.buttons)} buttons. Printing the index of each button. "
+                  "(If your box types LETTERS, run:  python src/shared/response_box.py keyboard)")
+            previous = [False] * len(js.buttons)
+            while not event.getKeys(["escape"]):
+                pyglet.app.platform_event_loop.step(0)
+                for i, pressed in enumerate(js.buttons):
+                    if pressed != previous[i]:
+                        print(f"  button {i}: {'PRESSED' if pressed else 'released'}")
+                        previous[i] = pressed
+                text.draw()
+                win.flip()
+        else:
+            print(f"KEYBOARD mode: left = '{box.keys['left']}', right = '{box.keys['right']}'. "
+                  "Every key typed is printed.")
+            previous = {"left": False, "right": False}
+            while True:
+                for k in event.getKeys():
+                    if k == "escape":
+                        return
+                    print(f"  key typed: '{k}'")
+                held = box.poll()
+                for role in held:
+                    if held[role] != previous[role]:
+                        print(f"  {role}: {'PRESSED' if held[role] else 'released'}")
+                previous = held
+                text.draw()
+                win.flip()
     except KeyboardInterrupt:
         pass
     finally:
@@ -230,12 +271,6 @@ def _test_keyboard(duration=None):
 
 
 if __name__ == "__main__":
-    # Self-test:  python src/shared/response_box.py
-    #   controller found -> prints the index of each button you press (to fill `buttons`)
-    #   no controller    -> checks the keyboard fallback in a small window (to fill `keys`)
-    found = pyglet.input.get_joysticks()
-    if found:
-        _test_joystick(found)
-    else:
-        _warn_no_joystick(DEFAULT_KEYS)
-        _test_keyboard()
+    # Self-test:  python src/shared/response_box.py            (joystick if found, else keyboard)
+    #             python src/shared/response_box.py keyboard   (force the keyboard: a box that types letters)
+    _test(mode=sys.argv[1] if len(sys.argv) > 1 else "auto")
