@@ -8,8 +8,8 @@ so a wrong path or a typo in
 the design / steps fails immediately, before any window opens.
 """
 from ..shared import fmri
-from ..shared.isi import jittered_isi, triangular_isi, fixed_isi
-from ..shared.stimulator import DryRunStimulator, ArduinoDigitimer
+from ..shared.isi import triangular_isi, fixed_isi
+from ..shared.stimulator import ArduinoDigitimer
 from ..tasks.painaudio import PainAudio
 from ..shared.response_box import ResponseBox
 
@@ -17,17 +17,15 @@ from ..shared.response_box import ResponseBox
 # ============================== EDIT HERE ==============================
 
 # 1. Hardware
-STIMULATOR = ArduinoDigitimer()
+STIMULATOR = ArduinoDigitimer(port="/dev/ttyACM0") # more generic could be /dev/serial/by-id/...,
 
 # 2. Run synchronization
-START_SYNC = "none" #"arduino"  # "ttl" or "arduino" or None
+START_SYNC = "none" # "arduino" (scanner: wait for the TTL) | "none" (no wait)
 DUMMY_SYNC = "none"  # "arduino" = wait for the first TTL of the dummy scan (tests the TTL line)
 
 # 3. Response box
-RESPONSE_BOX = ResponseBox(
-    buttons={"left": 4, "right": 5},
-    keys={"left": "c", "right": "a"},
-)
+
+RESPONSE_BOX = ResponseBox(mode="keyboard", keys={"left": "c", "right": "a"}) 
 
 
 # 4. Stimulation timing
@@ -123,15 +121,21 @@ def _build_dummy_tasks():
             initial_wait=2,
             final_wait=2,
             instruction=DUMMY_INSTRUCTION,
+            screen_message = DUMMY_INSTRUCTION,
             name="task-dummyaudio",
         ),
     ]
  
  
 def get_tasks(parsed):
+
     if getattr(parsed, "dummy", False):
         print("=" * 60)
         print("DUMMY MODE: audio only, no shock step (task-dummyaudio)")
         print("=" * 60)
         return _build_dummy_tasks()
-    return _build_real_tasks()
+    
+    elif getattr(parsed, "add_dummy", False):
+        return _build_dummy_tasks() + _build_real_tasks()
+    else:
+        return _build_real_tasks()
