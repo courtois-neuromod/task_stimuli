@@ -33,6 +33,8 @@ TR = fmri.MR_settings["TR"]
 STIM_ISI_FN = triangular_isi(4.0, 6.0, 8.0, seed=1)
 STIM_COPY_CHANNELS = (1,)
 
+AUDIO_ISI_FN = triangular_isi(2.0, 3.0, 5.0, seed=1)
+
 # 5. Trial structure
 
 REINDUCTION = "data/test_audio/re-induction.wav"
@@ -60,21 +62,22 @@ STEPS = [
     #("audio", REINDUCTION), #36 sec
     ("gap", 2.0), 
     ("audio", "suggestion"), # 103 sec / 81 sec
-    ("gap", 3.0),
+    ("gap", AUDIO_ISI_FN),
     ("audio", "attention"), # 8 sec / 7 sec 
-    ("stim", 2), # + ISIs from the STIM_ISI_FN function 
-    ("gap", 3.0),
+    ("gap", AUDIO_ISI_FN),
+    ("stim", 6), # + ISIs from the STIM_ISI_FN function 
+    #("gap", 3.0),
     ("audio", RATING_CUE),
     ("gap", 4.0),
     ("rating", PAIN_RATING),
-    ("gap", 2.0),
+    ("gap", AUDIO_ISI_FN),
     ("rating", EXPECTATION_RATING),
 
 ]
 
 # Trial sequence
-DESIGN = "data/test_audio/design_short.csv"
-
+#DESIGN = "data/test_audio/design_short.csv"
+DESIGN = "data/test_audio/design.csv"
 # =======================================================================
 
 def _build_real_tasks():
