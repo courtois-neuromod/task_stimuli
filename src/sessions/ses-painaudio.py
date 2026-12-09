@@ -20,7 +20,7 @@ from ..shared.response_box import ResponseBox
 STIMULATOR = ArduinoDigitimer(port="/dev/ttyACM0") # more generic could be /dev/serial/by-id/...,
 
 # 2. Run synchronization
-START_SYNC = "none" # "arduino" (scanner: wait for the TTL) | "none" (no wait)
+START_SYNC = "arduino" # "arduino" (scanner: wait for the TTL) | "none" (no wait)
 DUMMY_SYNC = "none"  # "arduino" = wait for the first TTL of the dummy scan (tests the TTL line)
 
 # 3. Response box
@@ -44,7 +44,6 @@ RATING_CUE = "data/test_audio/freesound_community-la-80237-volume.mp3"
 PAIN_RATING = {
     "question": (
         "Évaluer la douleur ressentie durant les dernières stimulations "
-        "\n(0 = aucune douleur; 1 = Plus petite douleur perceptible; 100 = pire douleur imaginable)"
     ),
     "anchors": ("Aucune douleur", "Pire douleur imaginable"),
 }
@@ -71,13 +70,14 @@ STEPS = [
     ("gap", 4.0),
     ("rating", PAIN_RATING),
     ("gap", AUDIO_ISI_FN),
-    ("rating", EXPECTATION_RATING),
+    #("rating", EXPECTATION_RATING),
 
 ]
 
+
 # Trial sequence
-#DESIGN = "data/test_audio/design_short.csv"
 DESIGN = "data/test_audio/design.csv"
+#DESIGN = "data/test_audio/design_short.csv"
 # =======================================================================
 
 def _build_real_tasks():

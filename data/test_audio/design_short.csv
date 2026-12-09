@@ -1,3 +1,4 @@
 condition,suggestion,attention
-A,data/test_audio/botte_caoutchouc_47sec.wav,data/test_audio/stimulation_botte.wav
-B,data/test_audio/chaussette_43sec.wav,data/test_audio/stimulation_chaussettes.wav
+A,data/test_audio/botte_caoutchouc_10sec_test.wav,data/test_audio/stimulation_botte.wav
+B,data/test_audio/chaussette_10sec_test.wav,data/test_audio/stimulation_chaussettes.wav
+C,data/test_audio/botte-metallique_10sec_test.wav,data/test_audio/stimulation_botte.wav

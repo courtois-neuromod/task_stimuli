@@ -33,17 +33,18 @@ ARDUINO LINES (see shared/stimulator.py; channel N = byte 2**(N-1)):
     channel 2  HIGH for as long as an ("audio", ...) step plays (a level, not a pulse)
     channel 3  copy of every shock pulse
 
-RATING: two buttons of a response box (shared/response_box.py) move the cursor while
-held; no confirm button: the answer is the cursor position once nothing was pressed for
+RATING: two buttons of a response box (shared/response_box.py): one press = one small step
+(`rating_tap_step`), a press kept for `rating_hold_delay` s = continuous movement; no confirm button: the answer is the cursor position once nothing was pressed for
 `rating_confirm_delay` seconds after the participant started to move it (or at
 `rating_timeout`). Events file: `value` = 0-100, `response_time` = onset -> first press,
 `duration` = onset -> end of the rating screen (includes the confirm delay).
+An answer needs at least ONE button press: with the cursor starting at 0 (`rating_start`),
+pressing 'left' once records 0 (the cursor cannot go lower); no press at all = n/a.
 
-START OF THE RUN (`start_sync`, defines t0 = onset 0 of the events file):
-    "arduino"  the task waits for TTL(s) coming through the Arduino (stimulator)
-    "none"     t0 = start of the run. Use it outside the scanner, or with --fmri:
-               cli.run_task has then ALREADY waited for the keyboard TTL
-               (fmri.wait_for_ttl) just before calling _run.
+START OF THE RUN (`start_sync`, defines t0 = onset 0 of the events file). Default "arduino":
+    "arduino"  the task waits for TTL(s) coming through the Arduino (stimulator).
+               Run main.py WITHOUT --fmri (the framework's wait only reads keyboard keys).
+    "none"     t0 = start of the run (no wait). Use it outside the scanner.
 
 Methods the framework calls (see tasks/task_base.py and shared/cli.py):
     setup -> _setup, instructions -> _instructions, run -> _run, stop -> _stop,
@@ -95,6 +96,9 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
 """
     INSTRUCTION_DURATION = 8
 
+    # Text sizes of the rating screen, in pixels (override with `rating_text_sizes={...}`).
+    RATING_TEXT_SIZES = {"question": 48, "anchors": 40, "value": 64}
+
     # Extra columns of the BIDS events.tsv (onset, duration and trial_type are
     # always there; trial_type = kind of event: scan_ttl, audio, stimulation, rating).
     # To log something new: add the column here, then pass it to self._log(...).
@@ -114,9 +118,6 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         "sample": {"Description": "time.monotonic() when the event was logged (as in Task._log_event)"},
     }
 
-    # Text sizes of the rating screen, in pixels (override with `rating_text_sizes={...}`).
-    RATING_TEXT_SIZES = {"question": 48, "anchors": 40, "value": 64}
-
     def __init__(
         self,
         design,
@@ -124,7 +125,7 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         stimulator=None,  # a Stimulator; None -> DryRunStimulator (no hardware)
         stim_isi_fn=None,  # callable stim_idx -> seconds (see shared/isi.py)
         response_box=None,  # a ResponseBox (two buttons); None -> default mapping, see shared/response_box.py
-        start_sync="arduino",  # "arduino" | "none" (see module docstring)
+        start_sync="arduino",  # "arduino" (default) | "none" (see module docstring)
         start_after_n_trs=1,  # arduino sync: start at the Nth TTL (t0 = 1st TTL)
         initial_wait=4,
         final_wait=9,
@@ -132,12 +133,13 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         rating_timeout=15.0,
         rating_speed=20.0,  # rating units (0-100) per second while a button is held
         rating_confirm_delay=15,  # seconds without any press = the answer is confirmed
-        rating_start=0,  # starting position of the cursor (0-100)
+        rating_start=0,  # starting position of the cursor (0-100); an answer = at least one button press
         rating_show_value=True,  # show the number under the scale
         rating_tap_step=1.0,  # units moved by ONE press of a button
         rating_hold_delay=0.6,  # seconds a button must stay pressed before it moves continuously
         rating_text_sizes=None,  # e.g. {"question": 56, "anchors": 44, "value": 72}; see RATING_TEXT_SIZES
         rating_anchors=("No pain", "Worst pain imaginable"),
+        screen_message=None,  # optional text kept on screen next to the fixation dot
         *args,
         **kwargs,
     ):
@@ -148,6 +150,7 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         self.stim_isi_fn = stim_isi_fn or jittered_isi()
         self.response_box = response_box or ResponseBox()
         self.start_sync = start_sync
+        self.screen_message = screen_message
         self.start_after_n_trs = start_after_n_trs
         self.initial_wait, self.final_wait = initial_wait, final_wait
         self.tr = tr if tr is not None else fmri.MR_settings["TR"]
@@ -201,7 +204,9 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
                             f"design column holding one, got {self._resolve(row, arg)!r}"
                         ) from None
                 elif kind == "gap":
-                    float(arg)
+                    gap = self._resolve(row, arg)  # seconds, a design column, or an ISI function
+                    if not callable(gap):
+                        float(gap)
 
         self.duration = len(self.design)  # progress bar counts trials
         self._progress_bar_refresh_rate = None  # we update it ourselves, once per trial
@@ -242,6 +247,12 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         }
         self.sounds = {f: sound.Sound(f) for f in audio_files}
         self.fixation = fixation_dot(exp_win)
+        msg = getattr(self, "screen_message", None)
+        if msg:  # persistent text, drawn wherever the fixation dot is drawn
+            self.fixation = list(self.fixation) + [
+                visual.TextStim(exp_win, text=msg, units="pix", pos=(0, 250), height=60,
+                                color="white", wrapWidth=exp_win.size[0] * 0.8)
+            ]
         self._build_rating(exp_win)
         self.response_box.open(exp_win)
         self.stimulator.open()
@@ -254,6 +265,7 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         self.trials = data.TrialHandler(self.design, 1, method="sequential")
         self.logger = BIDSEventLogger(self.EVENT_COLUMNS)
         self._stim_counter = 0
+        self._gap_counter = 0  # number of ISI-function gaps drawn so far (passed to the function)
         self._trial_n = None
         self._condition = None
 
@@ -281,6 +293,7 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
             )
             for x in (-ext, ext)
         ]
+
     # ---------------------------------------------------------- instructions
     def _instructions(self, exp_win, ctl_win):
         screen_text = visual.TextStim(
@@ -369,6 +382,14 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
         finally:
             # also runs when the task is aborted (ctrl-c / ctrl-n / ctrl-q): never leave the line high
             self.stimulator.audio_off()
+
+    def _gap_duration(self, value):
+        """Seconds of a gap step: a number, a design column, or an ISI function f(idx) -> seconds."""
+        if callable(value):
+            seconds = float(value(self._gap_counter))
+            self._gap_counter += 1
+            return seconds
+        return float(value)
 
     def _step_gap(self, exp_win, trial, arg):
         yield from self._fixation(exp_win, self.task_timer.getTime() + float(arg))
@@ -489,6 +510,7 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
                   f"{'confirmed' if confirmed else 'TIMEOUT (last position kept)'}")
         else:
             print("            RATING: no response (n/a)")
+
     # ------------------------------------------------------------------- run
     def _run(self, exp_win, ctl_win):
         # 0. create the events file now; rows are appended as events happen
@@ -552,7 +574,8 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
                     print(f"            expected duration: {expected_duration:.3f} s")
 
                 elif kind == "gap":
-                    target_duration = float(arg)
+                    arg = self._gap_duration(value)  # draw once: printed AND used by _step_gap
+                    target_duration = arg
                     print(f"            target duration: {target_duration:.3f} s")
 
                 elif kind == "stim":
@@ -605,10 +628,13 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
     # ------------------------------------------------------------------ save
     def _sidecar_parameters(self):
         """Everything needed to know HOW this run was produced (goes in the .json)."""
+        def plain(step):  # an ISI function is written as its description, not as <function ...>
+            return [getattr(a, "description", repr(a)) if callable(a) else a for a in step]
+
         if self._default_structure is not None:
-            steps = [list(s) for s in self._default_structure]
+            steps = [plain(s) for s in self._default_structure]
         else:
-            steps = {k: [list(s) for s in v] for k, v in self.structures.items()}
+            steps = {k: [plain(s) for s in v] for k, v in self.structures.items()}
         return {
             "design": self.design_source,
             "steps": steps,
@@ -630,6 +656,7 @@ Vous pouvez fermer les yeux si vous le souhaitez, mais gardez la tête immobile.
             "rating_tap_step": self.rating_tap_step,
             "rating_hold_delay": self.rating_hold_delay,
             "rating_text_sizes": self.rating_text_sizes,
+            "rating_anchors": list(self.rating_anchors),  # default anchors (a step may override them)
             "code_version": _git_info(),
             "psychopy_version": getattr(psychopy, "__version__", "unknown"),
             "python_version": platform.python_version(),

@@ -20,10 +20,15 @@ class PainCalibration(Task):
     via custom Arduino USB board, and outputs BIDS-compliant event logs.
     """
 
-    DEFAULT_INSTRUCTION = """
-Vous allez recevoir une série de stimulation douloureuse.
-Veuillez garder vos yeux fixés sur la croix au centre de l'écran.
-"""
+    DEFAULT_INSTRUCTION = (
+        "Vous allez recevoir une série de stimulations douloureuses.\n"
+        "Gardez les yeux fixés sur la croix au centre de l'écran.\n\n"
+        "Après les stimulations, vous évaluerez la douleur ressentie\n"
+        "sur une échelle de 0 à 100 :\n\n"
+        "0 = aucune douleur\n"
+        "1 = plus petite douleur perceptible\n"
+        "100 = pire douleur imaginable"
+    )
 
     def __init__(
         self,
