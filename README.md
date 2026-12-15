@@ -18,6 +18,14 @@ Note that eyetracking data would require offline post/re-processing to be used a
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 
+### Hypnosis project (Rainville team)
+
+Main task is `audiopain` and can be launched with `
+`python main.py --subject test --session 01 --tasks calibeval --output ./derivatives/`
+
+add `--no-force-resolution` if on a unset monitor. 
+
+
 ## Attributions
 
 ...
